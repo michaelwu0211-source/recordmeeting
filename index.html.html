@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>會議錄音與逐字稿工具</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --primary: #1e3a5f;
+      --primary-hover: #162c49;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --success: #059669;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 40px;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      color: var(--primary);
+    }
+    header p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      font-family: inherit;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #047857; }
+    .btn-outline {
+      background: #fff;
+      color: #374151;
+      border: 1px solid #d1d5db;
+    }
+    .btn-outline:hover:not(:disabled) { background: #f9fafb; }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: 14px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #9ca3af;
+      display: inline-block;
+    }
+    .dot.recording {
+      background: var(--danger);
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.2); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .timer {
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--text);
+      margin-left: auto;
+    }
+    audio {
+      width: 100%;
+      margin-top: 12px;
+      display: none;
+    }
+    .interim {
+      font-size: 13px;
+      color: var(--accent);
+      margin-top: 8px;
+      min-height: 20px;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      color: var(--primary);
+    }
+    textarea {
+      width: 100%;
+      min-height: 260px;
+      padding: 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: vertical;
+    }
+    .badge-ok {
+      background: #dcfce7;
+      color: #166534;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .hidden { display: none; }
+    .footer-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎙️ 會議錄音與逐字稿</h1>
+      <p>即時語音轉繁體中文（建議使用 Chrome / Edge）</p>
+    </header>
+
+    <section class="card">
+      <div class="controls">
+        <button id="btnStart" class="btn-danger">● 開始錄音</button>
+        <button id="btnStop" class="btn-primary" disabled>■ 停止</button>
+        <button id="btnDownloadAudio" class="btn-outline" disabled>⬇ 下載音檔</button>
+      </div>
+      <div class="status-bar">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">準備就緒</span>
+        <span class="timer" id="timer">00:00</span>
+      </div>
+      <audio id="audioPlayer" controls></audio>
+      <div class="interim" id="interimText"></div>
+    </section>
+
+    <section class="card">
+      <label for="transcript">
+        <span>逐字稿內容</span>
+        <span id="copyBadge" class="badge-ok hidden">已複製！</span>
+      </label>
+      <textarea id="transcript" placeholder="點擊「開始錄音」後，語音會即時轉成文字顯示在這裡，也可手動編輯..."></textarea>
+      <div class="footer-actions">
+        <button id="btnClear" class="btn-outline">清除</button>
+        <button id="btnCopy" class="btn-success">複製逐字稿</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const btnStart = document.getElementById('btnStart');
+    const btnStop = document.getElementById('btnStop');
+    const btnDownloadAudio = document.getElementById('btnDownloadAudio');
+    const btnClear = document.getElementById('btnClear');
+    const btnCopy = document.getElementById('btnCopy');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const timerEl = document.getElementById('timer');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const interimTextEl = document.getElementById('interimText');
+    const transcriptEl = document.getElementById('transcript');
+    const copyBadge = document.getElementById('copyBadge');
+
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let audioBlobUrl = null;
+    let timerInterval = null;
+    let secondsElapsed = 0;
+    let recognition = null;
+    let isRecording = false;
+
+    function formatTimer(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function setupSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'zh-TW';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            const sep = transcriptEl.value && !transcriptEl.value.endsWith('\n') ? '\n' : '';
+            transcriptEl.value += sep + text.trim();
+            transcriptEl.scrollTop = transcriptEl.scrollHeight;
+          } else {
+            interim += text;
+          }
+        }
+        interimTextEl.textContent = interim ? `辨識中：${interim}` : '';
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          statusText.textContent = '麥克風權限被拒絕，請允許存取麥克風。';
+        }
+      };
+
+      rec.onend = () => {
+        if (isRecording) {
+          try { rec.start(); } catch (e) {}
+        } else {
+          interimTextEl.textContent = '';
+        }
+      };
+
+      return rec;
+    }
+
+    btnStart.addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          if (audioBlobUrl) URL.revokeObjectURL(audioBlobUrl);
+          audioBlobUrl = URL.createObjectURL(blob);
+          audioPlayer.src = audioBlobUrl;
+          audioPlayer.style.display = 'block';
+          btnDownloadAudio.disabled = false;
+          stream.getTracks().forEach(t => t.stop());
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+
+        recognition = setupSpeechRecognition();
+        if (recognition) {
+          try { recognition.start(); } catch (e) {}
+          statusText.textContent = '錄音與辨識中…';
+        } else {
+          statusText.textContent = '錄音中（此瀏覽器不支援即時轉文字）';
+        }
+
+        secondsElapsed = 0;
+        timerEl.textContent = '00:00';
+        timerInterval = setInterval(() => {
+          secondsElapsed++;
+          timerEl.textContent = formatTimer(secondsElapsed);
+        }, 1000);
+
+        statusDot.classList.add('recording');
+        btnStart.disabled = true;
+        btnStop.disabled = false;
+        btnDownloadAudio.disabled = true;
+      } catch (err) {
+        alert('無法啟動麥克風，請確認瀏覽器已授予權限。');
+      }
+    });
+
+    btnStop.addEventListener('click', () => {
+      isRecording = false;
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+      clearInterval(timerInterval);
+      statusDot.classList.remove('recording');
+      statusText.textContent = '已停止錄音';
+      btnStart.disabled = false;
+      btnStop.disabled = true;
+    });
+
+    btnDownloadAudio.addEventListener('click', () => {
+      if (!audioBlobUrl) return;
+      const a = document.createElement('a');
+      a.href = audioBlobUrl;
+      a.download = `meeting-recording.webm`;
+      a.click();
+    });
+
+    btnClear.addEventListener('click', () => {
+      if (!transcriptEl.value || confirm('確定要清除逐字稿嗎？')) {
+        transcriptEl.value = '';
+        interimTextEl.textContent = '';
+      }
+    });
+
+    btnCopy.addEventListener('click', async () => {
+      if (!transcriptEl.value.trim()) return;
+      try {
+        await navigator.clipboard.writeText(transcriptEl.value);
+        copyBadge.classList.remove('hidden');
+        setTimeout(() => copyBadge.classList.add('hidden'), 2000);
+      } catch (e) {
+        alert('複製失敗，請手動選取文字複製。');
+      }
+    });
+  </script>
+</body>
+</html>
